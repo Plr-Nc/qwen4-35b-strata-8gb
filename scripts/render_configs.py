@@ -24,6 +24,7 @@ def build_vars(args: argparse.Namespace) -> dict[str, str]:
     ple_gguf = Path(args.ple_gguf).resolve() if args.ple_gguf else model_dir / "Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf"
     df2_pack = Path(args.df2_pack).resolve() if args.df2_pack else model_dir / "dflash2-q4-sel.pack"
     mmproj = Path(args.mmproj_gguf).resolve() if args.mmproj_gguf else model_dir / "mmproj-BF16.gguf"
+    mtp_q2_dir = Path(args.mtp_q2_dir).resolve() if args.mtp_q2_dir else model_dir / "mtp-rt-1207-q2_0"
 
     return {
         "STRATA_DIR": str(strata_dir),
@@ -33,6 +34,7 @@ def build_vars(args: argparse.Namespace) -> dict[str, str]:
         "PLE_GGUF": str(ple_gguf),
         "DF2_PACK": str(df2_pack),
         "MMPROJ_GGUF": str(mmproj),
+        "MTP_Q2_DIR": str(mtp_q2_dir),
         "VISION_EXE": str(vision_exe),
         "OUT_DIR": str(out_dir),
     }
@@ -80,6 +82,7 @@ def main() -> None:
     ap.add_argument("--ple-gguf", default="", help="Override shard-2 PLE GGUF path")
     ap.add_argument("--df2-pack", default="", help="Override DFlash2 .pack path")
     ap.add_argument("--mmproj-gguf", default="", help="Override mmproj BF16 GGUF path")
+    ap.add_argument("--mtp-q2-dir", default="", help="Override 1207 Q2_0 MTP runtime pack directory (optional backup)")
     ap.add_argument("--vision-exe", default="", help="Override strata-vision.exe path")
     args = ap.parse_args()
 

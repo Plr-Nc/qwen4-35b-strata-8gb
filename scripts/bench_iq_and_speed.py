@@ -54,7 +54,7 @@ def encode_chat(tok, user_text: str, system_text: str = "Reasoning effort is set
     return ids
 
 
-def build_prompts(tok, include_100k: bool):
+def build_prompts(tok, needle_tokens: int):
     prompts = [
         ("warmup", encode_chat(tok, "Explain GPU memory bandwidth in one sentence.", "Reasoning effort is set to off.", thinking=False), 80),
         ("math", encode_chat(tok, "Pipe A fills a tank in 12 hours, Pipe B in 18 hours, Pipe C drains it in 36 hours. Pipe A runs alone for 3 hours, then all three open together. How many more hours until full? Give the final decimal answer.", "Reasoning effort is set to low.", thinking=True), 600),
@@ -62,14 +62,14 @@ def build_prompts(tok, include_100k: bool):
         ("code", encode_chat(tok, "Write a concise thread-safe Python class `TTLLRUCache` with `get(key)` and `put(key, value, ttl)` in O(1) using `collections.OrderedDict` and `threading.RLock`. Keep it under 45 lines and output only one ```python code block.", "Reasoning effort is set to off.", thinking=False), 750),
         ("json", encode_chat(tok, 'Output ONLY a valid JSON object with no markdown fences or extra text. Schema: {"emotion":"calm|happy|shy","action":"nod|tilt_head|wave","speech":"a warm 60-word message comforting someone who worked late"}', "Reasoning effort is set to off.", thinking=False), 260),
     ]
-    if include_100k:
+    if needle_tokens > 0:
         filler = (
             "In heterogeneous LLM inference, data locality, pinned host memory budgets, and GPU bandwidth utilization "
             "jointly govern tail latency across PCIe links, AVX-2 CPU worker pools, and GPU Tensor Cores.\n"
         )
         f_toks = tok.encode(filler)
         needle = tok.encode("\n[CRITICAL AUDIT RECORD] Verification passphrase: AZURE-7391-QUARTZ.\n")
-        reps = 49000 // max(len(f_toks), 1)
+        reps = max(1, (needle_tokens // 2) // max(len(f_toks), 1))
         body = (
             tok.encode("Read the archive carefully and extract the verification passphrase in [CRITICAL AUDIT RECORD].\n")
             + f_toks * reps
@@ -82,7 +82,7 @@ def build_prompts(tok, include_100k: bool):
             + [248045] + tok.encode("user\n") + body + [248046] + tok.encode("\n")
             + [248045] + tok.encode("assistant\n") + [248068, 248069]
         )
-        prompts.append(("long100k", long_ids, 240))
+        prompts.append(("long_needle", long_ids, 240))
     return prompts
 
 
@@ -112,12 +112,14 @@ def main() -> None:
     ap.add_argument("--strata-exe", required=True, help="Path to strata.exe")
     ap.add_argument("--control-dir", required=True, help="Path to Strata control directory (containing tools/strata_tokenizer.py)")
     ap.add_argument("--config", required=True, help="Path to rendered Strata JSON config")
-    ap.add_argument("--test-100k", action="store_true", help="Also run a ~98K filled needle-in-a-haystack test")
+    ap.add_argument("--test-100k", action="store_true", help="Shorthand for --needle-tokens 98000")
+    ap.add_argument("--needle-tokens", type=int, default=0, help="Run a long-context needle test of ~N tokens (e.g. 98000, 200000, 300000)")
     args = ap.parse_args()
 
+    needle_tokens = args.needle_tokens if args.needle_tokens > 0 else (98000 if args.test_100k else 0)
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
     tok = load_tokenizer(Path(args.control_dir), Path(cfg["tokenizer"]))
-    prompts = build_prompts(tok, args.test_100k)
+    prompts = build_prompts(tok, needle_tokens)
 
     raw_args = list(cfg["args"])
     filtered = []
@@ -196,9 +198,10 @@ def main() -> None:
     print(f"Config: {Path(args.config).name} | load={load_s:.1f}s")
     print(f"Short 4-task decode avg: {sum(short_tps)/len(short_tps):.2f} tok/s ({[round(x,1) for x in short_tps]})")
     print(f"IQ checks: {sum([math_ok, logic_ok, code_ok, json_ok])}/4 (math={math_ok}, logic={logic_ok}, code={code_ok}, json={json_ok})")
-    if args.test_100k and len(tps) >= 6:
-        needle_ok = "AZURE-7391-QUARTZ" in outs["long100k"]
-        print(f"100K Needle test: prefill={pf_tps[5]:.1f} tok/s | decode={tps[5]:.1f} tok/s | hit={hits[5]:.1f}% | needle={needle_ok}")
+    if needle_tokens > 0 and len(tps) >= 6:
+        needle_ok = "AZURE-7391-QUARTZ" in outs["long_needle"]
+        n_tok = len(prompts[5][1])
+        print(f"Needle test ({n_tok} tok): prefill={pf_tps[5]:.1f} tok/s | decode={tps[5]:.1f} tok/s | hit={hits[5]:.1f}% | needle={needle_ok}")
 
 
 if __name__ == "__main__":
