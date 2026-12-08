@@ -1,0 +1,40 @@
+# DeepSeek Harness (dsh) provider snippet
+# Add this under `llm-pi-ai.config.providers` in:
+#   ~/.dsh/profiles/desktop/cordis.patch.yml   (Desktop app)
+#   ~/.dsh/profiles/web/cordis.patch.yml       (npx @deepseek-ai/dsh web)
+#
+# Notes:
+# - Update port 8088 -> 8080 if using the default Strata port.
+# - `headers.Authorization` satisfies pi-ai's OpenAI-compatible client without
+#   requiring an API key in ~/.dsh/.credentials.yaml.
+# - Restart DeepSeek Harness after editing cordis.patch.yml.
+
+- id: llm-pi-ai
+  name: "@deepseek-ai/dsh-llm-pi-ai"
+  config:
+    providers:
+      strata-local:
+        displayName: Strata Local
+        api: openai-completions
+        baseURL: http://127.0.0.1:8088/v1
+        headers:
+          Authorization: Bearer strata-local
+        compat:
+          supportsStore: false
+          supportsDeveloperRole: true
+          supportsReasoningEffort: true
+          thinkingFormat: openai
+          maxTokensField: max_tokens
+          supportsStrictMode: false
+        models:
+          - id: qwen4-35b-a3b-ud-iq4_xs
+            name: Qwen4-35B-A3B · 1M Turbo (Local)
+            contextWindow: 1048576
+            maxTokens: 65536
+            input:
+              - text
+            reasoningEfforts:
+              off: off
+              low: low
+              high: high
+              xhigh: xhigh

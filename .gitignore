@@ -1,0 +1,25 @@
+# Model weights, packs, binaries, and runtime caches
+*.gguf
+*.pack
+*.safetensors
+*.bin
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Runtime logs and local generated configs
+*.log
+rendered/
+local-configs/
+.env
+.credentials*
+
+# Python / OS / IDE
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
