@@ -29,11 +29,11 @@
 
 | Tier & Mode | Config Template | Short Bench Avg | Math Single-Task Peak | Long-Context Filled Decode | Long Prefill | IQ + Needle |
 |---|---|---:|---:|---:|---:|---|
-| **128K Strict Lossless (`SKIP=0`)** | [`128k-lossless`](./configs/strata-qwen4-iq4-128k-lossless.template.json) | `112.0–114.4 t/s` | `150–163 t/s` | `79.6 t/s` @ 98K (`k8v4`) | **`1,853–1,906 t/s`** (`pf=4096`) | **5/5 PASS** |
-| **128K Turbo (`SKIP=5`, recommended)** | [`128k-turbo`](./configs/strata-qwen4-iq4-128k-turbo.template.json) | **`134.2–134.3 t/s`** | `176.1 t/s` (base)<br>**`192.5 t/s`** (+4 extra switches*) | **`80.0–90.7 t/s`** @ 98K | `1,583–1,906 t/s` | **5/5 PASS** |
+| **128K Strict Lossless (`SKIP=0`)** | [`128k-lossless`](./configs/strata-qwen4-iq4-128k-lossless.template.json) | **`114.4–123.7 t/s`** (`s6c50`) | **`168.4 t/s`** (math) / `140.3` (edit) | `103.6 t/s` @ 28K / `79.6 t/s` @ 98K (`k8v4`) | **`1,853–1,906 t/s`** (`pf=4096`) | **5/5 PASS** |
+| **128K Turbo (`SKIP=5`, recommended)** | [`128k-turbo`](./configs/strata-qwen4-iq4-128k-turbo.template.json) | **`134.2–134.3 t/s`** (live 31K **`120–204 t/s`**) | `176.1 t/s` (base)<br>**`192.5 t/s`** (+4 extra switches*) | **`80.0–90.7 t/s`** @ 98K | `1,583–1,906 t/s` | **5/5 PASS** |
 | **256K Strict Lossless (`SKIP=0`)** | [`256k-lossless`](./configs/strata-qwen4-iq4-256k-lossless.template.json) | **`108.5–114.9 t/s`** | `122.3 t/s` (`standard-v1`) | `75.5 t/s` @ 200K | **`1,875–1,928 t/s`** (`pf=4096`) | **PASS** |
 | **256K Turbo (`SKIP=5`)** | [`256k-turbo`](./configs/strata-qwen4-iq4-256k-turbo.template.json) | `115.8 t/s` | `139.2 t/s` | `91.9 t/s` @ 200K | `1,362–1,928 t/s` | **PASS** |
-| **1M Strict Lossless (`SKIP=0`, tuned)** | [`1m-lossless`](./configs/strata-qwen4-iq4-1m-lossless.template.json) | **`105.9–112.8 t/s`** (`pf=4096, s6c40, hr=0.8`) | `132.9 t/s` (`xhigh` math) | `94.0 t/s` @ 28K / `56.6 t/s` @ 300K | **`1,627–1,781 t/s`** (`pf=4096`) | **PASS** |
+| **1M Strict Lossless (`SKIP=0`, tuned)** | [`1m-lossless`](./configs/strata-qwen4-iq4-1m-lossless.template.json) | **`105.1–112.8 t/s`** (`ad_mid + pc4k`, 3×3 `+3.55%`) | `132.9 t/s` (`xhigh` math) | peak **`100.0 t/s`** @ 28K / `56.6 t/s` @ 300K | **`1,627–1,781 t/s`** (`pf=4096`) | **PASS** |
 | **1M Turbo (`SKIP=5` · 136 t/s build)** | [`1m-turbo`](./configs/strata-qwen4-iq4-1m-turbo.template.json) | `103.9–108.3 t/s` (bench/`xhigh`)<br>**`136.2 t/s` (live Harness)** | **`138.1 t/s`** (live) | **`106.9 t/s`** @ 201K / **`98.7 t/s`** @ 309K (Harness `xhigh`) | `1,001–1,089 t/s` | **PASS** |
 
 > **Official `strata bench run --suite standard-v1 --optional-concurrency` (Lossless `SKIP=0`, `xhigh`, `Status: complete`):**
@@ -78,7 +78,11 @@ A naive 1M launch locks `5.63 GiB` of pinned `q4_0` KV cache plus a `16.25 GiB` 
 - **`--prefill 4096` (`+35% to +54%` Prefill across all tiers)**: Strata `0.1.77` runs 40/40 layers on fused prompt kernels only for chunks `>= 3072` tokens (`2048` falls back to staged entry). Switching to `4096` lifts 16K prefill to **`1,906–1,928 t/s`** (128K/256K) and **`1,781 t/s`** (1M) with zero permanent VRAM cost.
 - **`--pcie-frac 0.25` across all three tiers**: Outperforms `0.42` on 26-SM RTX 5060 Laptop across both 128K (+15% @ 98K) and 1M.
 - **128K uses `--kv k8v4 --kv-grow`**; **256K & 1M keep `--kv q4_0 --kv-resident 20480`**.
-- **1M Lossless stack**: Removing `--expert-cache-per-layer` (`1,386` global slots) + `--spec 6 --draft-cap 6 --draft-conf 0.40` + `hr=0.8` + `pf=4096` + `f=0.25` lifts 1M Lossless `standard-v1` prefill by `+35%–54%` and decode by `+15%–54%`.
+- **1M Lossless stack**: Removing `--expert-cache-per-layer` (`1,386` global slots) + `--spec 6 --draft-cap 6 --draft-conf 0.40` + explicitly unlocking Strata's mid-coverage adaptive schedule **`--adapt-every 2 --adapt-swaps 192 --adapt-decay 0.92`** (1M's `1,386 / 10,240 = 13.5%` sits just 1.5% below the engine's 15% auto-trigger; 3×3 Latin-square verified **3/3 zero-overlap `+3.55%`** to `105.1 t/s` with `100.0 t/s` peak at 28.4K).
+- **128K/256K DFlash2 confidence sweet spot + Multi-turn Rewind & Idle Unload (all 6 tiers)**:
+  - **128K/256K Lossless**: A-B-C-D-A verified `--spec 6 --draft-cap 6 --draft-conf 0.50` lifts weighted decode from `117.95 → 123.69 t/s` (**`+4.9%`**, `code_edit 107.8 → 140.3 t/s`, draft accept `67.9% → 80.7%`, async swap latency `28.7 → 23.2 ms`); Turbo tiers keep `--spec 8 --draft-cap 8` with `--draft-conf 0.50`.
+  - **Agent rewind & parking fix**: All 6 tiers enable **`--prompt-cache-tail --prompt-cache-spread --prompt-cache-every 4096`** (zero cold overhead; **`95.5%`** reuse / **`6.3×`** faster 15.9K deep rewind); 128K/256K raise `--conversation-cache-mib 512 → 1536` so 31K–56K `k8v4` snapshots (`544–891 MiB`) park cleanly instead of hitting `skip parking`.
+  - **Auto VRAM unload**: All 6 tiers set `"idle_unload_s": 300` (unloads all 8 GB VRAM & 16 GB RAM after 5 min idle and transparently reloads on the next request; adjust to `600` or `0` if desired).
 
 ### 5. Mild Tail-Expert Skipping (`STRATA_ROUTE_TAIL_SKIP=5` + `RENORM=1`)
 - Skips an expert **only when** every token in the verify window routes it at rank `5, 6, or 7` **and** it misses VRAM; resident tail experts still run, and active weights are renormalized.
@@ -122,6 +126,7 @@ See [`benchmarks/RESULTS.md`](./benchmarks/RESULTS.md) for measurements:
 - `"drafting": "manual"` stops `server.py` from silently downgrading DFlash2 to `--spec 6 --draft-conf 0.8`.
 - `--ram-keep-gib 0` + `STRATA_RAM_KEEP_GIB=0` stops `server.py` from silently injecting `--ram-keep-gib 7` on Windows (avoids a ~20s stall and partial-mmap slowdown).
 - Windows 2 MB large pages may report `VirtualAlloc error 1450` after uptime fragmentation and safely fall back to 4 KB pages.
+- **Avoid running Ollama alongside Strata on 8 GB VRAM**: Background model-health probes loading an Ollama model into VRAM (`UNTIL: Forever`) trigger Windows WDDM eviction (~1.7 GiB spilled to shared RAM) and cut Strata decode in half (`38–48 t/s`); disable Ollama auto-probing (e.g. `dsh-model source disable ollama`) and restart Strata if VRAM spill occurs.
 
 ---
 

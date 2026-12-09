@@ -29,11 +29,11 @@
 
 | 档位与模式 | 配置模板 | 短文本基准均速 | 单题数学峰值 | 真实长上下文满载 Decode | 长上下文 Prefill | 智力 + 捞针 |
 |---|---|---:|---:|---:|---:|---|
-| **128K 严格无损（`SKIP=0`）** | [`128k-lossless`](./configs/strata-qwen4-iq4-128k-lossless.template.json) | `112.0–114.4 t/s` | `150–163 t/s` | `79.6 t/s` @ 98K（`k8v4`） | **`1,853–1,906 t/s`**（`pf=4096`） | **5/5 全过** |
-| **128K Turbo（`SKIP=5`，推荐）** | [`128k-turbo`](./configs/strata-qwen4-iq4-128k-turbo.template.json) | **`134.2–134.3 t/s`** | `176.1 t/s`（基础）<br>**`192.5 t/s`**（+4 扩展开关*） | **`80.0–90.7 t/s`** @ 98K | `1,583–1,906 t/s` | **5/5 全过** |
+| **128K 严格无损（`SKIP=0`）** | [`128k-lossless`](./configs/strata-qwen4-iq4-128k-lossless.template.json) | **`114.4–123.7 t/s`**（`s6c50`） | **`168.4 t/s`**（数学） / `140.3`（重构） | `103.6 t/s` @ 28K / `79.6 t/s` @ 98K（`k8v4`） | **`1,853–1,906 t/s`**（`pf=4096`） | **5/5 全过** |
+| **128K Turbo（`SKIP=5`，推荐）** | [`128k-turbo`](./configs/strata-qwen4-iq4-128k-turbo.template.json) | **`134.2–134.3 t/s`**（实战 31K **`120–204 t/s`**） | `176.1 t/s`（基础）<br>**`192.5 t/s`**（+4 扩展开关*） | **`80.0–90.7 t/s`** @ 98K | `1,583–1,906 t/s` | **5/5 全过** |
 | **256K 严格无损（`SKIP=0`）** | [`256k-lossless`](./configs/strata-qwen4-iq4-256k-lossless.template.json) | **`108.5–114.9 t/s`** | `122.3 t/s`（`standard-v1`） | `75.5 t/s` @ 200K | **`1,875–1,928 t/s`**（`pf=4096`） | **PASS** |
 | **256K Turbo（`SKIP=5`）** | [`256k-turbo`](./configs/strata-qwen4-iq4-256k-turbo.template.json) | `115.8 t/s` | `139.2 t/s` | `91.9 t/s` @ 200K | `1,362–1,928 t/s` | **PASS** |
-| **1M 严格无损（`SKIP=0` · 精调版）** | [`1m-lossless`](./configs/strata-qwen4-iq4-1m-lossless.template.json) | **`105.9–112.8 t/s`**（`pf=4096, s6c40, hr=0.8`） | `132.9 t/s`（`xhigh` 数学） | `94.0 t/s` @ 28K / `56.6 t/s` @ 300K | **`1,627–1,781 t/s`**（`pf=4096`） | **PASS** |
+| **1M 严格无损（`SKIP=0` · 精调版）** | [`1m-lossless`](./configs/strata-qwen4-iq4-1m-lossless.template.json) | **`105.1–112.8 t/s`**（`ad_mid + pc4k` 3×3 实测 `+3.55%`） | `132.9 t/s`（`xhigh` 数学） | 峰 **`100.0 t/s`** @ 28K / `56.6 t/s` @ 300K | **`1,627–1,781 t/s`**（`pf=4096`） | **PASS** |
 | **1M Turbo（`SKIP=5` · 136 t/s 配置）** | [`1m-turbo`](./configs/strata-qwen4-iq4-1m-turbo.template.json) | `103.9–108.3 t/s`（基准/`xhigh`）<br>**`136.2 t/s`（Harness 实跑）** | **`138.1 t/s`**（实跑） | **`106.9 t/s`** @ 201K / **`98.7 t/s`** @ 309K（Harness `xhigh`） | `1,001–1,089 t/s` | **PASS** |
 
 > **官方合规 `strata bench run --suite standard-v1 --optional-concurrency`（全无损 `SKIP=0`、`xhigh`、`Status: complete`）三档成绩：**
@@ -86,7 +86,11 @@
 - **`--prefill 4096`（全三档暴涨 `+35% ~ +54%` Prefill）**：Strata `0.1.77` 仅在分块 `>= 3072` 时才对全部 40/40 层启用融合 Prefill 内核（`2048` 会回退到较慢的分段核）。切到 `--prefill 4096` 后，128K/256K 16K Prefill 直接冲到 **`1,906–1,928 t/s`**，1M 从 `1,315` 暴涨到 **`1,781 t/s`**，零常驻显存开销。
 - **全三档统一 `--pcie-frac 0.25`**：实测在 26-SM 的 RTX 5060 Laptop 上，无论 128K 还是 1M，`0.25` 均显著优于 `0.42`（128K 98K 满载 `+15%`，1M `standard-v1` + A-B-A 同步胜出）。
 - **128K 专属 `--kv k8v4 --kv-grow`**（保 98K 针率）；**256K & 1M 保持 `--kv q4_0 --kv-resident 20480`**（1M 下 `k8v4` 会挤压 32 GB 内存反掉速到 `91.7 t/s`）。
-- **1M 无损专属组合**：去掉 `--expert-cache-per-layer`（改全局热频分槽 `1,360 → 1,386` 槽）+ `--spec 6 --draft-cap 6 --draft-conf 0.40`（显存槽紧缺时收紧草稿门槛，减少 CPU-miss 校验惩罚），配合 `hr=0.8` + `pf=4096` + `f=0.25` 使 1M 无损 `standard-v1` 综合暴涨 **`+15% ~ +54%`**！
+- **1M 无损专属组合**：去掉 `--expert-cache-per-layer`（改全局热频分槽 `1,360 → 1,386` 槽）+ `--spec 6 --draft-cap 6 --draft-conf 0.40` + 显式解锁中覆盖自适应曲线 **`--adapt-every 2 --adapt-swaps 192 --adapt-decay 0.92`**（1M 的 `1,386 / 10,240 = 13.5%` 仅差 `1.5%` 未触发 Strata 内置的 `>=15%` 自动档，手动解锁经 3×3 拉丁方格零重叠 3/3 完胜，再提 **`+3.55%`** 至 `105.1 t/s`、28.4K 峰值破 `100.0 t/s`）。
+- **128K / 256K DFlash2 置信度甜点 + 多轮回卷/自动卸载栈（全六档落盘）**：
+  - **128K / 256K 无损**：A-B-C-D-A 实测 `--spec 6 --draft-cap 6 --draft-conf 0.50` 将综合均速从 `117.95 → 123.69 t/s`（**`+4.9%`**，代码重构 `107.8 → 140.3 t/s`、草稿接受率 `67.9% → 80.7%`、异步换入延迟 `28.7 → 23.2 ms`）；Turbo 档保留 `spec 8` 满爆发宽度并同步将 `--draft-conf` 提至 `0.50`。
+  - **多轮 Agent 回卷与泊车修复**：全六档加入 **`--prompt-cache-tail --prompt-cache-spread --prompt-cache-every 4096`**（实测冷预填充零开销，15.9K 深度回卷复用率 **`95.5%`**、提速 **`6.3×`**）；128K / 256K 将 `--conversation-cache-mib` 由 `512 → 1536`，避免 `k8v4` 下 31K–56K 会话快照（`544–891 MiB`）触发 `skip parking` 导致缓存作废。
+  - **空闲自动卸载**：全六档启用 `"idle_unload_s": 300`（空闲 5 分钟自动释放全部 8 GB 显存与 16 GB 内存归零，下次请求透明重载；可按需改为 `600` 或 `0`）。
 
 ### 5. 轻度尾部路由跳过（`STRATA_ROUTE_TAIL_SKIP=5` + `RENORM=1`）
 - **机制**：Top-8 路由里，只有当某专家对当前验证窗口内**所有 token**都排在末尾 rank `5, 6, 7` **且恰好不在显存里（miss）**时才跳过，并对剩余活跃专家重归一化；**已经在显存里的尾部专家依然照常计算**。
@@ -146,6 +150,7 @@
 - **128K / 256K 必须显式写 `--ram-keep-gib 0` + `STRATA_RAM_KEEP_GIB=0`**：在 Windows 32 GB 内存机器上，如果不显式归零，`server.py` 会暗中注入 `--ram-keep-gib 7`，导致启动卡死 ~20 秒并退化成部分 mmap（HTTP 速度从 `107–117 t/s` 跌回 `91–95 t/s`）。
 - **1M 档启动慢/爆内存掉到 `24 t/s`**：不要用全量 arena + 锁页 KV（加起来超 32 GB 触发 SSD 换页），必须用 `--resident-experts` + `STRATA_RESIDENT_HEADROOM_GIB=0.8` + `STRATA_ARENA_PIN_GIB=0` + `--conversation-cache-mib 0`，并建议在内存较干净时（开机可用 `>= 21 GiB`）启动以实现 `16.05 GiB` 零读盘。
 - **Windows 2MB 大页 `VirtualAlloc error 1450`**：开机久了物理内存碎片化后，引擎申请 17.4 GB 连续大页可能报 `error 1450` 并自动安全回退到 4KB 页（不影响正常使用，仅刚重启电脑时易命中大页）。
+- **切勿在 8 GB 卡上让 Ollama 与 Strata 同时占显存**：如果 `dsh-model` 等插件在后台健康巡检时偷偷把本地 Ollama 模型拉进独显（`UNTIL: Forever`），Windows WDDM 会把 Strata ~1.7 GiB 热缓冲区驱逐进共享内存，导致解码速度腰斩至 `38–48 t/s`。务必关闭后台对 Ollama 的自动巡检（例如 `dsh-model source disable ollama`）并在必要时重启 Strata 恢复纯独显。
 
 ---
 
