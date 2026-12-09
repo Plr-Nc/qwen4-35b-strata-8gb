@@ -15,9 +15,8 @@
     "{{MODEL_DIR}}\\expert-profile-iq4-40x256.bin",
     "--expert-cache",
     "3000",
-    "--expert-cache-per-layer",
     "--prefill",
-    "2048",
+    "4096",
     "--vram-reserve-mib",
     "128",
     "--kv",
@@ -32,7 +31,7 @@
     "--conversation-cache-mib",
     "0",
     "--pcie-frac",
-    "0.42",
+    "0.25",
     "--pool-affinity",
     "p-cores",
     "--host-core",
@@ -97,7 +96,7 @@
     "STRATA_RAM_KEEP_GIB": "0",
     "STRATA_ROUTE_TAIL_SKIP": "5",
     "STRATA_ROUTE_TAIL_RENORM": "1",
-    "STRATA_RESIDENT_HEADROOM_GIB": "1.5"
+    "STRATA_RESIDENT_HEADROOM_GIB": "0.8"
   },
   "state_epoch": 1
 }

@@ -15,9 +15,8 @@
     "{{MODEL_DIR}}\\expert-profile-iq4-40x256.bin",
     "--expert-cache",
     "3000",
-    "--expert-cache-per-layer",
     "--prefill",
-    "2048",
+    "4096",
     "--vram-reserve-mib",
     "128",
     "--kv",
@@ -32,7 +31,7 @@
     "--conversation-cache-mib",
     "0",
     "--pcie-frac",
-    "0.42",
+    "0.25",
     "--pool-affinity",
     "p-cores",
     "--host-core",
@@ -52,11 +51,11 @@
     "--mtp-draft-vocab",
     "{{CONTROL_DIR}}\\data\\draft_vocab.bin",
     "--spec",
-    "8",
+    "6",
     "--draft-conf",
-    "0.35",
+    "0.40",
     "--draft-cap",
-    "8"
+    "6"
   ],
   "cwd": "{{CONTROL_DIR}}",
   "tokenizer": "{{PACK_DIR}}\\tokenizer",
@@ -96,7 +95,7 @@
     "STRATA_ARENA_PIN_GIB": "0",
     "STRATA_RAM_KEEP_GIB": "0",
     "STRATA_ROUTE_TAIL_SKIP": "0",
-    "STRATA_RESIDENT_HEADROOM_GIB": "1.5"
+    "STRATA_RESIDENT_HEADROOM_GIB": "0.8"
   },
   "state_epoch": 1
 }

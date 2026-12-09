@@ -17,7 +17,7 @@
     "3000",
     "--expert-cache-per-layer",
     "--prefill",
-    "2048",
+    "4096",
     "--vram-reserve-mib",
     "64",
     "--kv",
